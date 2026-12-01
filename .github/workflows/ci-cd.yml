@@ -1,0 +1,63 @@
+name: CI/CD Pipeline - EduTech Labs
+
+on:
+  push:
+    branches: ["develop"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  build-test-quality-security:
+    name: Build, Test, Quality & Security
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Checkout del codigo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 2. Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: 3. Instalar dependencias y compilar
+        run: |
+          npm ci
+          npm run build
+
+      - name: 4. Pruebas unitarias y cobertura
+        run: npm run test:coverage
+
+      - name: 5. Analisis con SonarCloud
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          npx sonar-scanner \
+            -Dsonar.organization="TU_ORG_SONAR" \
+            -Dsonar.projectKey="TU_PROJECT_KEY" \
+            -Dsonar.sources="src"
+
+      - name: 6. Analisis con Snyk
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: npx snyk test --severity-threshold=high
+
+      - name: 7. Build Docker y Docker Scout
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin
+          docker build -t "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest" .
+          docker scout cves --exit-code --only-severity critical "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest"
+
+      - name: 8. Push a Docker Hub
+        if: success()
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: docker push "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest"
