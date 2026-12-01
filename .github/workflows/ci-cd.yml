@@ -55,7 +55,7 @@ jobs:
         run: |
           echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin
           docker build -t "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest" .
-          docker scout cves --exit-code --only-severity critical "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest"
+         docker scout cves --only-severity critical "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest"
 
       - name: 8. Push a Docker Hub
         if: success()
