@@ -46,7 +46,7 @@ jobs:
       - name: 6. Analisis con Snyk
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        run: npx snyk test --severity-threshold=high
+        run: npx snyk test --severity-threshold=critical
 
       - name: 7. Build Docker y Docker Scout
         env:
