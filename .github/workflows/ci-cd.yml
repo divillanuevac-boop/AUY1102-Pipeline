@@ -2,64 +2,87 @@ name: CI/CD Pipeline - EduTech Labs
 
 on:
   push:
-    branches: ["develop"]
+    branches: [ "develop" ]
   pull_request:
-    branches: ["main"]
+    branches: [ "main" ]
 
 jobs:
-  build-test-quality-security:
-    name: Build, Test, Quality & Security
+  build-test-and-security:
+    name: Build, Test & Quality Gates
     runs-on: ubuntu-latest
 
     steps:
-      - name: 1. Checkout del codigo
+      - name: 1. Checkout del código
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0 # Necesario para SonarCloud
 
       - name: 2. Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
-          cache: "npm"
+          node-version: '20'
+          cache: 'npm'
 
-      - name: 3. Instalar dependencias y compilar
+      - name: 3. Instalar dependencias y Compilar
         run: |
           npm ci
-          npm run build
+          npm run build --if-present
 
-      - name: 4. Pruebas unitarias y cobertura
-        run: npm run test:coverage
+      - name: 4. Ejecutar Pruebas Unitarias y Cobertura
+        run: npm test -- --coverage
 
-      - name: 5. Analisis con SonarCloud
+      - name: 5. Análisis de Calidad con SonarCloud
+        uses: SonarSource/sonarcloud-github-action@master
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: |
-          npx sonar-scanner \
-            -Dsonar.host.url="https://sonarcloud.io" \
-            -Dsonar.organization="divillanuevac-boop" \
-            -Dsonar.projectKey="divillanuevac-boop_AUY1102-Pipeline" \
-            -Dsonar.login="${{ secrets.SONAR_TOKEN }}" \
-            -Dsonar.sources="src"
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
 
-      - name: 6. Analisis con Snyk
+      - name: 6. Escaneo de Vulnerabilidades de Dependencias (Snyk)
+        uses: snyk/actions/node@master
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        run: npx snyk test --severity-threshold=critical
+        with:
+          args: --severity-threshold=critical
 
-      - name: 7. Build Docker y Docker Scout
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin
-          docker build -t "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest" .
-          curl -sSfL https://raw.githubusercontent.com/docker/scout-cli/main/install.sh | sh -s --
-          docker scout cves "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest"
-      - name: 8. Push a Docker Hub
-        if: success()
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: docker push "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest"
+  docker-build-scan-push:
+    name: Docker Build, Scout & Push
+    runs-on: ubuntu-latest
+    # Solo se ejecuta si el job anterior (pruebas, Sonar, Snyk) fue 100% exitoso
+    needs: build-test-and-security
+
+    steps:
+      - name: 1. Checkout del código
+        uses: actions/checkout@v4
+
+      - name: 2. Login en Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: 3. Construir imagen Docker
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: false
+          load: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest
+
+      - name: 4. Análisis de Seguridad de Imagen con Docker Scout
+        uses: docker/scout-action@v1
+        with:
+          command: cves
+          image: ${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest
+          sarif-file: scout-results.sarif
+          only-severities: critical
+          exit-code: true # Bloquea el pipeline si hay vulnerabilidades críticas
+
+      - name: 5. Publicar imagen en Docker Hub
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest
