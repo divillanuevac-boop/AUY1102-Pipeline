@@ -31,35 +31,35 @@ jobs:
       - name: 4. Pruebas unitarias y cobertura
         run: npm run test:coverage
 
-- name: 5. Analisis con SonarCloud
-    env:
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-    run: |
-      npx sonar-scanner \
-        -Dsonar.host.url="https://sonarcloud.io" \
-        -Dsonar.organization="TU_ORG_SONAR" \
-        -Dsonar.projectKey="TU_PROJECT_KEY" \
-        -Dsonar.login="${{ secrets.SONAR_TOKEN }}" \
-        -Dsonar.sources="src"
+      - name: 5. Analisis con SonarCloud
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          npx sonar-scanner \
+            -Dsonar.host.url="https://sonarcloud.io" \
+            -Dsonar.organization="divillanuevac-boop" \
+            -Dsonar.projectKey="divillanuevac-boop_AUY1102-Pipeline" \
+            -Dsonar.login="${{ secrets.SONAR_TOKEN }}" \
+            -Dsonar.sources="src"
 
-  - name: 6. Analisis con Snyk
-    env:
-      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-    run: npx snyk test --severity-threshold=high
+      - name: 6. Analisis con Snyk
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: npx snyk test --severity-threshold=high
 
-  - name: 7. Build Docker y Docker Scout
-    env:
-      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-    run: |
-      echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin
-      docker build -t "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest" .
-      docker scout cves --exit-code --only-severity critical "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest"
+      - name: 7. Build Docker y Docker Scout
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin
+          docker build -t "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest" .
+          docker scout cves --exit-code --only-severity critical "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest"
 
-  - name: 8. Push a Docker Hub
-    if: success()
-    env:
-      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-    run: docker push "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest"
+      - name: 8. Push a Docker Hub
+        if: success()
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: docker push "${{ secrets.DOCKERHUB_USERNAME }}/edutech-app:latest"
